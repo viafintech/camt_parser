@@ -37,27 +37,14 @@ module CamtParser
       end
 
       def opening_balance
-        @opening_balance ||= begin
-          bal = xml_data.xpath('Bal/Tp//Cd[contains(text(), "PRCD")]').first.ancestors('Bal')
-          date = bal.xpath('Dt/Dt/text()').text
-          credit = bal.xpath('CdtDbtInd/text()').text == 'CRDT'
-          currency = bal.xpath('Amt').attribute('Ccy').value
-          CamtParser::AccountBalance.new bal.xpath('Amt/text()').text, currency, date, credit
-        end
+        @opening_balance ||= build_balance('PRCD', 'OPBD')
       end
       alias_method :opening_or_intermediary_balance, :opening_balance
 
       def closing_balance
-        @closing_balance ||= begin
-          bal = xml_data.xpath('Bal/Tp//Cd[contains(text(), "CLBD")]').first.ancestors('Bal')
-          date = bal.xpath('Dt/Dt/text()').text
-          credit = bal.xpath('CdtDbtInd/text()').text == 'CRDT'
-          currency = bal.xpath('Amt').attribute('Ccy').value
-          CamtParser::AccountBalance.new bal.xpath('Amt/text()').text, currency, date, credit
-        end
+        @closing_balance ||= build_balance('CLBD', 'ITBD')
       end
       alias_method :closing_or_intermediary_balance, :closing_balance
-
 
       def source
         xml_data.to_s
@@ -65,6 +52,18 @@ module CamtParser
 
       def self.parse(xml)
         self.new Nokogiri::XML(xml).xpath('Report')
+      end
+
+      private
+
+      def build_balance(*codes)
+        bal = codes.map { |code| xml_data.xpath("Bal[Tp/CdOrPrtry/Cd='#{code}']").first }.compact.first
+        return if bal.nil?
+
+        date = bal.xpath('Dt/Dt/text()').text
+        credit = bal.xpath('CdtDbtInd/text()').text == 'CRDT'
+        currency = bal.xpath('Amt').attribute('Ccy').value
+        CamtParser::AccountBalance.new bal.xpath('Amt/text()').text, currency, date, credit
       end
     end
   end
